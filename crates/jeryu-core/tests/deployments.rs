@@ -568,3 +568,6 @@ fn repository_identity_backfills_from_durable_column() {
         repository_id
     );
 }
+
+#[path = "deployments/shadow.rs"]
+mod shadow;

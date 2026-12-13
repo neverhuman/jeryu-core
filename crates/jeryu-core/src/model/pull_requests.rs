@@ -4,6 +4,31 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReviewOffer {
+    pub head_sha: String,
+    pub subject_digest: String,
+    /// Unix seconds, exclusive.
+    pub expires_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewOperation {
+    pub head_sha: String,
+    pub operation_id: String,
+    pub subject_digest: String,
+    pub origin_turn_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReviewReceipt {
+    pub operation_id: String,
+    pub subject_digest: String,
+    pub status: String,
+    pub review_id: Uuid,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PullRequestState {

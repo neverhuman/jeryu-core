@@ -253,6 +253,15 @@ Rollback/backfill:
   is unavoidable, restore the verified pre-0011 copy rather than rebuilding the
   live reviews table in place.
 
+## 0028 Provider deployment evidence
+
+The append-only deployment_evidence journal is scoped by repository UUID and
+environment, with a contiguous revision per accepted shadow rollout or probe.
+It follows the 0012 dedicated append path outside snapshot reconciliation.
+There is no backfill from deployment statuses. Existing successes do not
+establish provider health. Binary rollback retains the table. Keep a verified
+pre-apply VACUUM INTO snapshot and recover forward if new evidence arrived.
+
 ## 0012 Deployments
 
 `deployments` and `deployment_statuses` hold the deploy history in the GitHub

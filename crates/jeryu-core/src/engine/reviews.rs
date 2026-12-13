@@ -51,6 +51,14 @@ use crate::errors::{ForgeError, Result};
 use crate::model::*;
 use crate::webhooks::event_payload;
 
+mod operations;
+
+enum ReviewBinding<'a> {
+    Standard,
+    Dismiss(Uuid),
+    Approval(&'a ReviewOperation),
+}
+
 impl ForgeCore {
     pub fn create_review(
         &self,
@@ -65,7 +73,14 @@ impl ForgeCore {
                 "use dismiss_review with a target review, exact head and reason".to_string(),
             ));
         }
-        self.record_review(owner, repo, number, author, request, None)
+        self.record_review(
+            owner,
+            repo,
+            number,
+            author,
+            request,
+            ReviewBinding::Standard,
+        )
     }
 
     /// The caller supplies an actor login; this method does not authenticate a
@@ -105,7 +120,7 @@ impl ForgeCore {
                 comments: Vec::new(),
                 expected_head_sha: Some(request.expected_head_sha),
             },
-            Some(target_id),
+            ReviewBinding::Dismiss(target_id),
         );
         if let Err(error) = &result {
             // A refused attempt on another reviewer's verdict is the probe
@@ -147,12 +162,22 @@ impl ForgeCore {
         number: u64,
         author: &str,
         request: CreateReviewRequest,
-        dismissed_review_id: Option<Uuid>,
+        binding: ReviewBinding<'_>,
     ) -> Result<Review> {
         self.ensure_repository_writable(owner, repo)?;
         super::auth::require_login(author)?;
         let mut state = self.state.write();
         let key = (owner.to_string(), repo.to_string(), number);
+        let dismissed_review_id = match binding {
+            ReviewBinding::Standard => None,
+            ReviewBinding::Dismiss(id) => Some(id),
+            ReviewBinding::Approval(command) => {
+                if let Some(review) = self.check_operation(&state, &key, author, command)? {
+                    return Ok(review);
+                }
+                None
+            }
+        };
         let (head_sha, head_patch_ids, pr_now) = match state.pulls.get(&key) {
             Some(pr) => {
                 if request.event == ReviewState::Approved && pr.author.eq_ignore_ascii_case(author)
@@ -238,6 +263,12 @@ impl ForgeCore {
             }
         }
         let review_id = Uuid::new_v4();
+        let operation_entry = match binding {
+            ReviewBinding::Approval(command) => Some(operations::audit_entry(
+                &state, &key, author, command, review_id,
+            )?),
+            _ => None,
+        };
         let audit = dismissal_authority.map(|_| {
             (
                 format!("{owner}/{repo}#{number}"),
@@ -334,7 +365,19 @@ impl ForgeCore {
             "pull_request_review",
             event_payload("submitted", "review", json!(review.clone())),
         );
-        self.persist_after_mutation(&mut state, previous)?;
+        if let Some(entry) = operation_entry {
+            let persisted = self
+                .storage
+                .as_ref()
+                .ok_or_else(operations::missing_store)
+                .and_then(|store| store.persist_with_audit(&state, &entry));
+            if let Err(error) = persisted {
+                *state = previous;
+                return Err(error);
+            }
+        } else {
+            self.persist_after_mutation(&mut state, previous)?;
+        }
         drop(state);
         if let Some((subject, detail)) = audit {
             // The row is durable; a missing `completed` beside its `requested`

@@ -9,12 +9,35 @@
 
 use rusqlite::{Connection, params};
 
+use super::super::deployments::JournalEvent;
 use super::codec::{json, parse_json, time};
 use super::{SqliteStore, State, storage_error};
 use crate::errors::Result;
 use crate::model::{Deployment, DeploymentStatus};
 
 impl SqliteStore {
+    pub(in super::super) fn append_deployment_evidence(
+        &self,
+        repository_id: uuid::Uuid,
+        environment: &str,
+        revision: u64,
+        event: &JournalEvent,
+    ) -> Result<()> {
+        self.connect()?
+            .execute(
+                "INSERT INTO deployment_evidence(repo_id, environment, revision, event_json)
+             VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    repository_id.to_string(),
+                    environment,
+                    revision,
+                    json(event)?
+                ],
+            )
+            .map_err(storage_error)?;
+        Ok(())
+    }
+
     pub(in super::super) fn append_deployment(
         &self,
         repo_id: &str,
@@ -93,6 +116,20 @@ pub(super) fn load_deployments(conn: &Connection, state: &mut State) -> Result<(
             .entry(status.deployment_id)
             .or_default()
             .push(status);
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT repo_id, environment, revision, event_json FROM deployment_evidence
+         ORDER BY repo_id, environment, revision",
+        )
+        .map_err(storage_error)?;
+    let mut rows = stmt.query([]).map_err(storage_error)?;
+    while let Some(row) = rows.next().map_err(storage_error)? {
+        let repo_id = super::codec::parse_uuid(row.get(0).map_err(storage_error)?)?;
+        let environment: String = row.get(1).map_err(storage_error)?;
+        let revision: u64 = row.get(2).map_err(storage_error)?;
+        let event: JournalEvent = parse_json(row.get(3).map_err(storage_error)?)?;
+        event.restore(state, repo_id, environment, revision)?;
     }
     Ok(())
 }

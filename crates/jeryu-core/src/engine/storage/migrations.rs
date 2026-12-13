@@ -65,6 +65,8 @@ const MIGRATION_0026: &str =
     include_str!("../../../../../db/migrations/0026_review_dismissal_authority.sql");
 const MIGRATION_0027: &str =
     include_str!("../../../../../db/migrations/0027_check_run_creation_sequence.sql");
+const MIGRATION_0028: &str =
+    include_str!("../../../../../db/migrations/0028_deployment_evidence.sql");
 /// The 0017 constraint 0021 removes. Its presence in `sqlite_master` is the
 /// guard: 0017 re-runs `CREATE TABLE IF NOT EXISTS bots` on every open, so a
 /// fresh database gets the old shape first and 0021 rebuilds it once.
@@ -80,6 +82,7 @@ pub(super) fn apply_migrations(conn: &Connection) -> Result<()> {
     conn.execute_batch(MIGRATION_0025).map_err(storage_error)?;
     apply_migration_0026(conn)?;
     apply_migration_0027(conn)?;
+    conn.execute_batch(MIGRATION_0028).map_err(storage_error)?;
     Ok(())
 }
 

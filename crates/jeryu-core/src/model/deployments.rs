@@ -158,3 +158,71 @@ pub fn default_deployment_environment() -> String {
 fn default_auto_inactive() -> bool {
     true
 }
+
+/// Immutable build identity supplied by the shadow adapter. All four digests
+/// are full lower-case SHA-256 values. Core records the adapter's evidence,
+/// it does not establish provenance or authorize release.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeploymentArtifact {
+    pub sha: String,
+    pub digest: String,
+    pub provenance_digest: String,
+    pub evidence_digest: String,
+    pub policy_digest: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ShadowRollout {
+    pub operation_id: Uuid,
+    pub expected_revision: u64,
+    pub deployment_id: u64,
+    pub provider: String,
+    pub rollout_id: String,
+    pub artifact: DeploymentArtifact,
+    /// Required when switching back to a previously healthy artifact digest.
+    /// Redeploying the currently desired digest does not require a rollback.
+    pub rollback: Option<RollbackEvidence>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RollbackEvidence {
+    pub target_operation: Uuid,
+    pub compatibility_digest: String,
+    pub compatible: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeploymentObservation {
+    pub operation_id: Uuid,
+    pub provider: String,
+    pub rollout_id: String,
+    pub event_id: Uuid,
+    pub observed_at: DateTime<Utc>,
+    pub digest: Option<String>,
+    /// Missing telemetry breaks the consecutive success window.
+    pub probe_ok: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DeploymentHealth {
+    #[default]
+    Unverified,
+    Verifying,
+    Healthy,
+    Unhealthy,
+}
+
+/// Shadow evidence only. No field here grants permission to deploy.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeploymentEvidence {
+    pub repository_id: Uuid,
+    pub environment: String,
+    pub revision: u64,
+    pub desired: Option<ShadowRollout>,
+    pub observed: Option<DeploymentObservation>,
+    pub health: DeploymentHealth,
+    pub last_healthy: Option<ShadowRollout>,
+    /// Historical candidate. Compatibility must still be proven.
+    pub rollback_target: Option<ShadowRollout>,
+}

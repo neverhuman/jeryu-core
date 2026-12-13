@@ -25,6 +25,9 @@ use super::{ForgeCore, State, require_name};
 use crate::errors::{ForgeError, Result};
 use crate::model::*;
 
+mod evidence;
+pub(super) use evidence::{Journal, JournalEvent};
+
 impl ForgeCore {
     pub fn create_deployment(
         &self,

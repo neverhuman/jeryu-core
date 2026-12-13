@@ -133,6 +133,7 @@ struct State {
     deployments: BTreeMap<u64, Deployment>,
     /// Append-only, oldest first per deployment.
     deployment_statuses: BTreeMap<u64, Vec<DeploymentStatus>>,
+    deployment_evidence: HashMap<(Uuid, String), deployments::Journal>,
 }
 
 fn default_branch_protection_rule(owner: &str, repo: &str, branch: &str) -> BranchProtectionRule {

@@ -100,6 +100,10 @@ const ROLLBACKS: &[(&str, &str)] = &[
         "0027_check_run_creation_sequence.sql",
         include_str!("../../../../../db/rollbacks/0027_check_run_creation_sequence.sql"),
     ),
+    (
+        "0028_deployment_evidence.sql",
+        include_str!("../../../../../db/rollbacks/0028_deployment_evidence.sql"),
+    ),
 ];
 
 fn db_dir(kind: &str) -> PathBuf {
